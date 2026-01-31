@@ -1,0 +1,248 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <title>Turnbound | Castle Battle Definitive</title>
+    <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;900&family=Cinzel:wght@700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --bg: #050505; --panel: #0d0d0d; --gold: #ffd700; --dia: #00f2ff;
+            --fusion: #bc13fe; --accent: #ff004c; --mythic: #ef4444; --secret: #ffffff;
+        }
+        * { box-sizing: border-box; }
+        body { background: var(--bg); color: #fff; font-family: 'Inter', sans-serif; margin: 0; overflow: hidden; }
+        
+        .screen { display: none; width: 100vw; height: 100vh; position: absolute; }
+        .active { display: flex; animation: fadeIn 0.4s; }
+
+        /* --- MENU --- */
+        #screen-menu { flex-direction: column; align-items: center; justify-content: center; background: radial-gradient(circle, #200 0%, #050505 100%); }
+        .grid-reinos { display: grid; grid-template-columns: repeat(3, 1fr); gap: 15px; margin-top: 30px; }
+        .reino-card { 
+            background: #111; border: 2px solid #222; padding: 15px; border-radius: 10px; 
+            cursor: pointer; transition: 0.3s; text-align: center; width: 140px;
+        }
+        .reino-card:hover { transform: scale(1.1); border-color: var(--dia); box-shadow: 0 0 15px var(--dia); }
+
+        /* --- LAYOUT DO JOGO (COM SETAS FIXAS) --- */
+        .game-wrapper { display: flex; width: 100%; height: 100vh; }
+        
+        .side-panel { 
+            width: 320px; height: 100%; background: var(--panel); border: 1px solid #1a1a1a; 
+            padding: 25px; display: flex; flex-direction: column; gap: 20px; position: relative; z-index: 50;
+            transition: transform 0.4s cubic-bezier(0.4, 0, 0.2, 1), width 0.4s;
+        }
+
+        .side-panel.closed { width: 0; padding: 0; overflow: visible; border: none; }
+        #panel-left.closed { transform: translateX(-100%); }
+        #panel-right.closed { transform: translateX(100%); }
+
+        /* Setas que NUNCA somem */
+        .toggle-btn {
+            position: absolute; top: 50%; width: 35px; height: 80px; 
+            background: var(--accent); cursor: pointer; display: flex; 
+            align-items: center; justify-content: center; z-index: 1000;
+            transition: 0.3s; box-shadow: 0 0 10px rgba(0,0,0,0.5); font-weight: 900;
+        }
+        #toggle-left { right: -35px; border-radius: 0 8px 8px 0; }
+        #toggle-right { left: -35px; border-radius: 8px 0 0 8px; }
+
+        /* --- CAMPO CENTRAL --- */
+        .main-battle-area { flex-grow: 1; display: flex; flex-direction: column; transition: 0.4s; }
+        #war-zone { flex-grow: 1; position: relative; overflow: hidden; display: flex; align-items: center; justify-content: center; }
+        
+        .defense-grid { display: grid; grid-template-columns: repeat(var(--cols, 3), 90px); gap: 10px; background: rgba(255,255,255,0.02); padding: 20px; border-radius: 12px; }
+        .cell { width: 90px; height: 90px; background: rgba(255,255,255,0.05); border-radius: 8px; display: flex; align-items: center; justify-content: center; font-size: 2rem; position: relative; border: 1px solid #222; cursor: pointer; }
+        .cell.castle { border: 2px solid var(--gold); background: #1a1a00; }
+
+        /* UI INFERIOR */
+        .bottom-ui { height: 200px; background: #000; border-top: 3px solid var(--gold); display: flex; flex-direction: column; align-items: center; padding: 10px; }
+        .hand { display: flex; gap: 10px; height: 100px; margin-bottom: 10px; }
+        .card { width: 85px; height: 100px; background: #111; border: 1px solid #333; border-radius: 8px; text-align: center; cursor: pointer; display: flex; flex-direction: column; align-items: center; justify-content: center; transition: 0.2s; }
+        .card.selected { border-color: var(--dia); transform: translateY(-10px); }
+
+        /* ROLETA */
+        #roulette-modal { position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); background: #0a0a0a; border: 4px solid var(--dia); padding: 40px; border-radius: 20px; z-index: 2000; display: none; text-align: center; }
+        .btn { background: var(--dia); color: #000; border: none; padding: 12px 20px; border-radius: 5px; cursor: pointer; font-family: 'Orbitron'; font-weight: 900; }
+
+        @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+    </style>
+</head>
+<body>
+
+    <div id="screen-menu" class="screen active">
+        <h1 style="font-family:'Cinzel'; color:var(--gold); font-size:4rem; margin:0;">TURNBOUND</h1>
+        <p style="font-family:'Orbitron'; letter-spacing:5px; color:#555;">CHOOSE YOUR ELEMENT</p>
+        <div class="grid-reinos" id="reino-list"></div>
+    </div>
+
+    <div id="screen-game" class="screen">
+        <div class="game-wrapper">
+            <div class="side-panel" id="panel-left">
+                <h2 id="ui-realm-name" style="font-family:'Cinzel'; color:var(--gold);">REALM</h2>
+                <div style="color:var(--gold)">💰 GOLD: <span id="val-gold">2000</span></div>
+                <div style="color:var(--dia)">💎 DIAS: <span id="val-dia">0</span></div>
+                <div style="color:var(--accent)">❤️ HP: <span id="val-hp">1000</span></div>
+                <button class="btn" style="background:var(--fusion); color:#fff;" onclick="expand()">EXPAND $500</button>
+                <div class="toggle-btn" id="toggle-left" onclick="toggleSidebar('left')">◀</div>
+            </div>
+
+            <div class="main-battle-area">
+                <div id="war-zone">
+                    <div class="defense-grid" id="grid"></div>
+                </div>
+                <div class="bottom-ui">
+                    <div class="hand" id="hand"></div>
+                    <button class="btn" style="background:var(--accent); color:#fff; width:300px;" onclick="battle()">BATTLE!</button>
+                </div>
+            </div>
+
+            <div class="side-panel" id="panel-right">
+                <h2 style="font-family:'Cinzel';">SHOP</h2>
+                <button class="btn" onclick="buyOrb()">🔮 FUSION ORB $450</button>
+                <button class="btn" style="background:var(--mythic); color:#fff;" onclick="openRoulette()">🎰 SPIN (1 💎)</button>
+                <button class="btn" style="background:#22c55e; color:#fff;" onclick="repair()">🛠️ REPAIR $300</button>
+                <div class="toggle-btn" id="toggle-right" onclick="toggleSidebar('right')">▶</div>
+            </div>
+        </div>
+    </div>
+
+    <div id="roulette-modal">
+        <h2 style="font-family:'Cinzel'; color:var(--gold)">GACHA</h2>
+        <div id="roulette-anim" style="font-size:5rem; margin:20px;">❓</div>
+        <button class="btn" onclick="spin()">SPIN!</button>
+        <button class="btn" style="background:#444; color:#fff;" onclick="closeRoulette()">CLOSE</button>
+    </div>
+
+    <script>
+        const REINOS = [
+            { name: 'RAIO', icon: '⚡', deck: ['⚡','🌩️','🔌'] },
+            { name: 'FOGO', icon: '🔥', deck: ['🔥','☄️','💥'] },
+            { name: 'ÁGUA', icon: '💧', deck: ['💧','🌊','🔱'] },
+            { name: 'LUZ', icon: '☀️', deck: ['☀️','⭐','😇'] },
+            { name: 'PEDRA', icon: '🪨', deck: ['🪨','⛰️','💎'] },
+            { name: 'GELO', icon: '❄️', deck: ['❄️','🏔️','🧊'] },
+            { name: 'TREVAS', icon: '💀', deck: ['💀','👻','🌑'] },
+            { name: 'GRAMA', icon: '🌿', deck: ['🌿','🌳','🍃'] },
+            { name: 'METAL', icon: '⚙️', deck: ['⚙️','🛡️','🤖'] }
+        ];
+
+        let state = { gold: 2000, dia: 0, year: 1, hp: 1000, maxHp: 1000, slots: 9, board: Array(18).fill(null), hand: [], selected: null, deck: [], wins: 0 };
+
+        function toggleSidebar(side) {
+            const p = document.getElementById(`panel-${side}`);
+            const b = document.getElementById(`toggle-${side}`);
+            p.classList.toggle('closed');
+            if(side === 'left') b.innerText = p.classList.contains('closed') ? '▶' : '◀';
+            else b.innerText = p.classList.contains('closed') ? '◀' : '▶';
+        }
+
+        function initMenu() {
+            const l = document.getElementById('reino-list');
+            REINOS.forEach(r => {
+                const d = document.createElement('div');
+                d.className = 'reino-card';
+                d.innerHTML = `<h3>${r.icon}</h3><b>${r.name}</b>`;
+                d.onclick = () => startGame(r);
+                l.appendChild(d);
+            });
+        }
+
+        function startGame(r) {
+            state.deck = r.deck;
+            document.getElementById('ui-realm-name').innerText = r.name;
+            state.board[4] = { icon: '🏰', lvl: 1, pwr: 0, isCastle: true };
+            document.getElementById('screen-menu').classList.remove('active');
+            document.getElementById('screen-game').classList.add('active');
+            drawHand(); renderBoard(); updateUI();
+        }
+
+        function renderBoard() {
+            const g = document.getElementById('grid'); g.innerHTML = '';
+            g.style.setProperty('--cols', 3 + Math.floor((state.slots-9)/3));
+            for(let i=0; i<state.slots; i++) {
+                const c = document.createElement('div');
+                c.className = 'cell' + (state.board[i]?.isCastle ? ' castle' : '');
+                if(state.board[i]) c.innerHTML = state.board[i].icon + `<small style="position:absolute;bottom:2px;font-size:10px">LV${state.board[i].lvl}</small>`;
+                c.onclick = () => useCard(i);
+                g.appendChild(c);
+            }
+        }
+
+        function drawHand() {
+            while(state.hand.length < 3) {
+                const i = state.deck[Math.floor(Math.random()*state.deck.length)];
+                state.hand.push({id:'u', icon:i, pwr:50+(state.year*10), cost:100, rarity:'common'});
+            }
+            renderHand();
+        }
+
+        function renderHand() {
+            const h = document.getElementById('hand'); h.innerHTML = '';
+            state.hand.forEach((c, i) => {
+                const d = document.createElement('div');
+                d.className = `card ${state.selected === i ? 'selected' : ''}`;
+                d.innerHTML = `<span>${c.icon}</span><b>$${c.cost}</b>`;
+                d.onclick = () => { state.selected = i; renderHand(); };
+                h.appendChild(d);
+            });
+        }
+
+        function useCard(i) {
+            if(state.selected === null) return;
+            const c = state.hand[state.selected];
+            if(c.id === 'orb' && state.board[i]) {
+                state.board[i].lvl++;
+                if(state.board[i].isCastle) { state.maxHp *= 2; state.hp = state.maxHp; }
+                else state.board[i].pwr *= 2;
+                state.hand.splice(state.selected, 1);
+            } else if(!state.board[i] && state.gold >= c.cost) {
+                state.gold -= c.cost;
+                state.board[i] = {...c, lvl: 1};
+                state.hand.splice(state.selected, 1);
+            }
+            state.selected = null; renderBoard(); renderHand(); updateUI();
+        }
+
+        function battle() {
+            const p = state.board.reduce((a,b) => a + (b && !b.isCastle ? b.pwr : 0), 0);
+            const e = state.year * 150;
+            if(p >= e) {
+                state.gold += 500 + (state.year * 50);
+                state.wins++;
+                if(state.wins % 5 === 0) state.dia++;
+            } else state.hp -= (e - p);
+            state.year++;
+            if(state.hp <= 0) location.reload();
+            drawHand(); updateUI();
+        }
+
+        function expand() { if(state.gold >= 500) { state.gold -= 500; state.slots += 3; renderBoard(); updateUI(); } }
+        function repair() { if(state.gold >= 300) { state.gold -= 300; state.hp = Math.min(state.maxHp, state.hp + 400); updateUI(); } }
+        function buyOrb() { if(state.gold >= 450) { state.gold -= 450; state.hand.push({id:'orb', icon:'🔮', cost:0}); renderHand(); updateUI(); } }
+        function openRoulette() { document.getElementById('roulette-modal').style.display = 'block'; }
+        function closeRoulette() { document.getElementById('roulette-modal').style.display = 'none'; }
+        function spin() {
+            if(state.dia < 1) return;
+            state.dia--; updateUI();
+            const a = setInterval(() => { document.getElementById('roulette-anim').innerText = ['🐲','🐦‍🔥','🌌','⏳','🐱'][Math.floor(Math.random()*5)]; }, 100);
+            setTimeout(() => {
+                clearInterval(a);
+                const r = Math.random();
+                const icon = r > 0.1 ? '🐲' : '🌌';
+                state.hand.push({id:'u', icon: icon, pwr: r > 0.1 ? 2000 : 9999, cost:0, rarity: r > 0.1 ? 'mythic' : 'secret'});
+                document.getElementById('roulette-anim').innerText = icon;
+                renderHand();
+            }, 2000);
+        }
+
+        function updateUI() {
+            document.getElementById('val-gold').innerText = state.gold;
+            document.getElementById('val-dia').innerText = state.dia;
+            document.getElementById('val-hp').innerText = Math.floor(state.hp);
+        }
+
+        initMenu();
+    </script>
+</body>
+</html>
